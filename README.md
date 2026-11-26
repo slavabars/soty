@@ -329,6 +329,7 @@ powershell -ExecutionPolicy Bypass -File .\install-relay-windows.ps1 -Announce w
 tar -xzf dtm_relay-X.Y.Z+N-ipk.tar.gz
 sha256sum -c SHA256SUMS
 opkg install dtm_relay_X.Y.Z+N-1_aarch64_cortex-a53.ipk
+opkg install luci-app-dtm-relay_X.Y.Z+N-1_all.ipk
 
 uci set dtm_relay.relay.enabled='1'
 uci set dtm_relay.relay.port='3100'
@@ -338,7 +339,7 @@ uci commit dtm_relay
 logread | grep 'soty://host'
 ```
 
-Приглашение `soty://host?...` из лога откройте на устройстве или отправьте контакту. Порт рассчитан на LAN; не пробрасывайте `ws://` в интернет без `wss://` (nginx). Федерация включается опцией `federation` и seed-адресами, по умолчанию выключена. Инструкция по сборке и UCI: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
+Панель LuCI находится в **Services → Soty relay**: состояние службы, метрики, `Start`/`Stop`/`Restart` и настройки запуска. Приглашение `soty://host?...` из лога откройте на устройстве или отправьте контакту. Порт рассчитан на LAN; не пробрасывайте `ws://` в интернет без `wss://` (nginx). Федерация включается опцией `federation` и seed-адресами, по умолчанию выключена. Инструкция по сборке и UCI: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
 
 ## Эксплуатация и безопасность
 

@@ -329,6 +329,7 @@ Every release carries `dtm_relay-X.Y.Z+N-ipk.tar.gz` — packages for OpenWrt 24
 tar -xzf dtm_relay-X.Y.Z+N-ipk.tar.gz
 sha256sum -c SHA256SUMS
 opkg install dtm_relay_X.Y.Z+N-1_aarch64_cortex-a53.ipk
+opkg install luci-app-dtm-relay_X.Y.Z+N-1_all.ipk
 
 uci set dtm_relay.relay.enabled='1'
 uci set dtm_relay.relay.port='3100'
@@ -338,7 +339,7 @@ uci commit dtm_relay
 logread | grep 'soty://host'
 ```
 
-Open the `soty://host?...` invite from the log on a device or send it to a contact. The port is meant for the LAN; do not forward `ws://` to the internet without `wss://` (nginx). Federation is opt-in via the `federation` option and seed URLs, off by default. Build and UCI reference: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
+The LuCI panel lives under **Services → Soty relay**: service state, metrics, `Start`/`Stop`/`Restart` and launch settings. Open the `soty://host?...` invite from the log on a device or send it to a contact. The port is meant for the LAN; do not forward `ws://` to the internet without `wss://` (nginx). Federation is opt-in via the `federation` option and seed URLs, off by default. Build and UCI reference: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
 
 ## Operations and security
 
