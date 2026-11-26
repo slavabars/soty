@@ -339,7 +339,7 @@ uci commit dtm_relay
 logread | grep 'soty://host'
 ```
 
-The LuCI panel lives under **Services → Soty relay**: service state, metrics, `Start`/`Stop`/`Restart` and launch settings. Open the `soty://host?...` invite from the log on a device or send it to a contact. The port is meant for the LAN; do not forward `ws://` to the internet without `wss://` (nginx). Federation is opt-in via the `federation` option and seed URLs, off by default. Build and UCI reference: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
+The LuCI panel lives under **Services → Soty relay**: service state, metrics, `Start`/`Stop`/`Restart` and launch settings. Open the `soty://host?...` invite from the log on a device or send it to a contact. The port is meant for the LAN; do not forward `ws://` to the internet without `wss://` (nginx). Federation is opt-in via the `federation` option and seed URLs, off by default. A router behind NAT acts as an upstream bridge: it subscribes the seed to its LAN X25519 keys and publishes LAN messages upstream, so the router needs no public address. Build and UCI reference: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
 
 ## Operations and security
 

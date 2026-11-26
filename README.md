@@ -339,7 +339,7 @@ uci commit dtm_relay
 logread | grep 'soty://host'
 ```
 
-Панель LuCI находится в **Services → Soty relay**: состояние службы, метрики, `Start`/`Stop`/`Restart` и настройки запуска. Приглашение `soty://host?...` из лога откройте на устройстве или отправьте контакту. Порт рассчитан на LAN; не пробрасывайте `ws://` в интернет без `wss://` (nginx). Федерация включается опцией `federation` и seed-адресами, по умолчанию выключена. Инструкция по сборке и UCI: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
+Панель LuCI находится в **Services → Soty relay**: состояние службы, метрики, `Start`/`Stop`/`Restart` и настройки запуска. Приглашение `soty://host?...` из лога откройте на устройстве или отправьте контакту. Порт рассчитан на LAN; не пробрасывайте `ws://` в интернет без `wss://` (nginx). Федерация включается опцией `federation` и seed-адресами, по умолчанию выключена. Роутер за NAT работает как upstream-bridge: подписывает seed на X-ключи устройств LAN и публикует их сообщения наверх, поэтому публичный адрес роутера не нужен. Инструкция по сборке и UCI: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
 
 ## Эксплуатация и безопасность
 
