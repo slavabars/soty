@@ -341,6 +341,19 @@ logread | grep 'soty://host'
 
 Панель LuCI находится в **Services → Soty relay**: состояние службы, метрики, `Start`/`Stop`/`Restart` и настройки запуска. Приглашение `soty://host?...` из лога откройте на устройстве или отправьте контакту. Порт рассчитан на LAN; не пробрасывайте `ws://` в интернет без `wss://` (nginx). Федерация включается опцией `federation` и seed-адресами, по умолчанию выключена. Роутер за NAT работает как upstream-bridge: подписывает seed на X-ключи устройств LAN и публикует их сообщения наверх, поэтому публичный адрес роутера не нужен. Федерация только исходящая: входящий клиент не получает федеративных прав, даже зная публичный ключ seed, а seed видит только конверты для подписанных LAN-ключей. Инструкция по сборке и UCI: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
 
+## Тот же релей на обычном Linux
+
+В каждом релизе есть `dtm_relay_linux.tar.gz` — тот же LAN-релей и трекер, но для Raspberry Pi, NAS, mini-PC, старого ТВ-бокса или тонкого клиента. Внутри четыре статических бинарника без зависимостей (`amd64`, `arm64`, `armv6`, `riscv64`), `install-linux.sh`, systemd unit, `SHA256SUMS` и `README.txt`.
+
+```sh
+curl -LO https://github.com/slavabars/soty/releases/latest/download/dtm_relay_linux.tar.gz
+tar -xzf dtm_relay_linux.tar.gz
+sha256sum -c SHA256SUMS
+sudo ./install-linux.sh
+```
+
+Установщик определяет платформу, сверяет SHA-256 до записи на диск, ставит бинарь в `/usr/local/bin/dtm_relay`, создаёт пользователя `dtm-relay`, пишет `/etc/default/dtm_relay` и systemd unit, затем включает службу. Ключ Ed25519 лежит в `/var/lib/dtm-relay/identity`; переустановка его сохраняет, `--uninstall` тоже, и только `--uninstall --purge` удаляет. Артефакт не версионируется в имени намеренно: `releases/latest/download/dtm_relay_linux.tar.gz` всегда указывает на текущий релиз.
+
 ## Эксплуатация и безопасность
 
 - Не удаляйте `host.db`: в нём Ed25519-ключ и история. Потеря базы = `IDENTITY CHANGED` и недействительные пины у всех клиентов.

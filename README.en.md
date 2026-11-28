@@ -341,6 +341,19 @@ logread | grep 'soty://host'
 
 The LuCI panel lives under **Services → Soty relay**: service state, metrics, `Start`/`Stop`/`Restart` and launch settings. Open the `soty://host?...` invite from the log on a device or send it to a contact. The port is meant for the LAN; do not forward `ws://` to the internet without `wss://` (nginx). Federation is opt-in via the `federation` option and seed URLs, off by default. A router behind NAT acts as an upstream bridge: it subscribes the seed to its LAN X25519 keys and publishes LAN messages upstream, so the router needs no public address. Federation is outbound only: an inbound client never gets a federated role, even if it knows the seed's public key, and the seed sees only envelopes for the subscribed LAN keys. Build and UCI reference: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
 
+## The same relay on generic Linux
+
+Every release carries `dtm_relay_linux.tar.gz` — the same LAN relay and tracker, for a Raspberry Pi, a NAS, a mini-PC, an old TV box or a thin client. It holds four static dependency-free binaries (`amd64`, `arm64`, `armv6`, `riscv64`), `install-linux.sh`, the systemd unit, `SHA256SUMS` and `README.txt`.
+
+```sh
+curl -LO https://github.com/slavabars/soty/releases/latest/download/dtm_relay_linux.tar.gz
+tar -xzf dtm_relay_linux.tar.gz
+sha256sum -c SHA256SUMS
+sudo ./install-linux.sh
+```
+
+The installer detects the platform, verifies SHA-256 before writing anything, installs the binary to `/usr/local/bin/dtm_relay`, creates the `dtm-relay` user, writes `/etc/default/dtm_relay` and the systemd unit, then enables the service. The Ed25519 identity lives in `/var/lib/dtm-relay/identity`; a reinstall keeps it, `--uninstall` keeps it, and only `--uninstall --purge` removes it. The asset name is deliberately unversioned: `releases/latest/download/dtm_relay_linux.tar.gz` always points at the current release.
+
 ## Operations and security
 
 - Do not delete `host.db`: it holds the Ed25519 key and history. Losing the database means `IDENTITY CHANGED` and invalid pins on every client.
