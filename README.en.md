@@ -6,6 +6,12 @@
 
 Soty is a decentralized text messenger with end-to-end encryption. Devices talk to each other directly: offline over a mesh (BLE / Wi-Fi Direct), online over libp2p. There are no accounts and no central server. Relay hosts (`dtm_host`) are operator-run nodes that deliver encrypted envelopes while a recipient is offline and publish peer discovery (a tracker). Plaintext and keys never live on a host.
 
+## What it is and what it is not
+
+Soty is an open local-first messenger: devices connect directly, nearby they work over the local network, and the history stays on the device. The project focuses on three things: open code and protocol, autonomy without a mandatory server, and accessibility on ordinary devices.
+
+Soty is not a VPN, a proxy, an anonymizer or a tool for bypassing blocks. It does not open blocked websites, change your IP address or promise anonymity. Relays are optional helpers for offline delivery, not a server for your conversations.
+
 ## Where things live
 
 The code is split into separate repositories so the app, the relay and the website have their own visibility boundaries and release cadence:
