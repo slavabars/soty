@@ -33,9 +33,7 @@ Soty не является VPN, прокси, анонимайзером или 
 | `scripts/install-relay-macos.sh` | Установка на macOS через Docker/Colima (без admin) |
 | `scripts/install-relay-windows.ps1` | Установка на Windows через Docker Desktop (без admin) |
 | `scripts/deploy-host.sh` | Установка/обновление релея на обычном Linux-сервере по SSH (systemd --user) |
-| `scripts/deploy-relay2.sh` | Установка/обновление релея на shared-хостинге (shell-супервизор + nginx) |
 | `scripts/host_probe.py` | Проверка живого релея тем же handshake, что делает приложение |
-| `scripts/soty-ws-nginx-location.conf` | nginx location для WebSocket, `/soty-status` и `/soty-directory` релея |
 
 Исходного кода приложения и релея здесь нет: он лежит в [`soty-app`](https://github.com/slavabars/soty-app) и [`soty-relay`](https://github.com/slavabars/soty-relay). Готовые дистрибутивы (Android APK/AAB, Linux-десктоп, бинарник `dtm_host`) публикуются только в [Releases](https://github.com/slavabars/soty/releases). Этот репозиторий намеренно содержит только описание проекта и средства деплоя релей-хостов.
 
@@ -51,7 +49,7 @@ Soty не является VPN, прокси, анонимайзером или 
 - Linux x86_64 — основной вариант (root или обычный пользователь).
 - macOS (Intel/Apple Silicon) и Windows — только через Docker: готовый `dtm_host.bin` собран под Linux x86_64. Установщики сами собирают маленький контейнер `debian:bookworm-slim` с `libsqlite3` и запускают релей.
 - `libsqlite3` на Linux (Alma/RHEL: `dnf install -y sqlite-libs`; Debian/Ubuntu: `apt-get install -y libsqlite3-0`). Установщик Linux ставит зависимость сам, если запущен от root.
-- Системный `systemctl --user` (для релея #1) **или** nginx + cron (для shared-хостинга, релей #2). Если systemd нет, Linux-установщик использует shell-супервизор + `@reboot` в crontab.
+- Системный `systemctl --user` или root-режим с systemd. Если systemd нет, Linux-установщик использует shell-супервизор + `@reboot` в crontab.
 - Открытый порт (обычно 3100) либо TLS-прокси в nginx на 80/443.
 - Бинарник `dtm_host` из раздела Releases. В релизе он называется `dtm_host.bin`; переименовывать не нужно — установщики делают это сами.
 
@@ -163,27 +161,13 @@ soty://host?addr=ws%3A%2F%2F77.246.145.113%3A3100%2Fws&pk=<ed25519-hex>
 
 Её можно вшивать в приложение или импортировать в настройках «Relay hosts». Ключ `ed25519` в invite обязателен: без него клиент не пинит релей.
 
-## Релей #2 — shared-хостинг за nginx (TLS, без systemd)
+## nginx перед своим релеем (TLS, без systemd)
 
-На хостинге без root и systemctl релей слушает только `127.0.0.1:3100`, а наружу смотрит через nginx как `wss://`. Процесс держит shell-супервизор (`supervise.sh` + crontab `@reboot`). Скрипт `deploy-relay2.sh` всё это раскладывает, перезапускает и проверяет.
+Если на сервере нет systemd или релей слушает только `127.0.0.1:3100`, наружу его публикует nginx как `wss://`. Установщик Linux умеет поднимать shell-супервизор, а конфигурацию nginx для своего домена добавьте вручную.
 
-```bash
-./scripts/deploy-relay2.sh --check   # только проверить, без заливки
-./scripts/deploy-relay2.sh           # обновить, перезапустить, проверить
-```
+### nginx для своего релея
 
-Параметры по умолчанию (зашиты в скрипт): SSH-алиас `soty-relay2`, каталог `~/dtm/`, публичный адрес `wss://price.dcns.ru/soty-ws`, seed на релей #1 и ожидаемый Ed25519. Переопределить бинарник/ключ:
-
-```bash
-./scripts/deploy-relay2.sh --app build-artifacts/dtm_host.app
-./scripts/deploy-relay2.sh --expect-ed <hex>
-```
-
-Скрипт падает с `IDENTITY CHANGED`, если Ed25519 в `host.log` не совпал с ожидаемым: значит клиенты с пином отвалятся, обновление нужно остановить. `host.db` не трогается никогда.
-
-### nginx для релея #2
-
-Готовый конфиг: `scripts/soty-ws-nginx-location.conf`. Положить в `/etc/nginx/vhosts-resources/price.dcns.ru/soty-ws.conf` (этот include уже подключён в обоих `server{}` провайдера) и выполнить `nginx -t && nginx -s reload`.
+Пример location для WebSocket, `/soty-status` и `/soty-directory`:
 
 ```nginx
 location = /soty-ws {
@@ -268,7 +252,7 @@ server {
 
 ## Федерация релеев
 
-Релей #2 уже стартует с `--seed` на релей #1. Основной узел узнаёт адрес второго из `NET`-приветствия и хранит его в таблице `federated_hosts`. Для произвольной топологии хосты запускают так:
+Для федерации несколько узлов запускают с `--peer` или `--seed` друг на друга. Узел узнаёт адреса пиров из `NET`-приветствия и хранит их в таблице `federated_hosts`. Пример для двух хостов:
 
 ```bash
 # хост 1
@@ -295,13 +279,9 @@ server {
 python3 scripts/host_probe.py \
   wss://soty.su/soty-ws \
   fad55cc762eda3f6cbc9c6522030ce8ec29e87143c9c78f452038d24143a4e82
-
-python3 scripts/host_probe.py \
-  wss://price.dcns.ru/soty-ws \
-  dba88ecc7cd8053f76ddbe9c29d0bf63bb24e6234ebcaf9c074dcb0a1ce4b014
 ```
 
-Ожидаемый результат — `WELCOME` с тем же ключом. Для релея #2 то же самое делает `./scripts/deploy-relay2.sh --check`.
+Ожидаемый результат — `WELCOME` с тем же ключом.
 
 ## Обновление релеев
 
@@ -320,10 +300,9 @@ powershell -ExecutionPolicy Bypass -File .\install-relay-windows.ps1 -Announce w
 
 ```bash
 ./scripts/deploy-host.sh --user dtm --host 77.246.145.113 --announce wss://soty.su/soty-ws --invite-json
-./scripts/deploy-relay2.sh
 ```
 
-3. Обновите **оба** узла, иначе они разойдутся по версии протокола, и проверьте каждый через `host_probe.py` / `--check`.
+3. Обновляйте все узлы, работающие в федерации, иначе они разойдутся по версии протокола, и проверяйте каждый через `host_probe.py`.
 
 ## Роутер-релей (OpenWrt)
 
@@ -365,5 +344,5 @@ sudo ./install-linux.sh
 - Не удаляйте `host.db`: в нём Ed25519-ключ и история. Потеря базы = `IDENTITY CHANGED` и недействительные пины у всех клиентов.
 - Релей хранит только зашифрованные конверты в ограниченном окне и tracker-таблицу; ключи и плейнтекст недоступны.
 - TLS обязателен для публичного релея вне локальной сети. Используйте `wss://` и пин Ed25519 в invite-ссылке.
-- Логи релея #1: `journalctl --user -u soty-host`; релея #2: `~/dtm/host.log` и `~/dtm/status.sh`.
-- Перезапуск релея #1: `systemctl --user restart soty-host`; релея #2: `~/dtm/start.sh` (или `stop.sh`).
+- Логи публичного релея: `journalctl --user -u soty-host`.
+- Перезапуск публичного релея: `systemctl --user restart soty-host`.

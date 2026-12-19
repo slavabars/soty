@@ -23,7 +23,6 @@ body:
         - scripts/install-relay-macos.sh
         - scripts/install-relay-windows.ps1
         - scripts/deploy-host.sh
-        - scripts/deploy-relay2.sh
         - scripts/host_probe.py
         - other
     validations:

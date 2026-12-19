@@ -31,9 +31,7 @@ jobs:
               scripts/install-relay-macos.sh) ;;
               scripts/install-relay-windows.ps1) ;;
               scripts/deploy-host.sh) ;;
-              scripts/deploy-relay2.sh) ;;
               scripts/host_probe.py) ;;
-              scripts/soty-ws-nginx-location.conf) ;;
               *)
                 echo "::error file=$p::path is not allowed in the public mirror"
                 fail=1

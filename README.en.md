@@ -33,9 +33,7 @@ The source is published separately: it has passed the security audit and the sec
 | `scripts/install-relay-macos.sh` | macOS install through Docker/Colima (no admin) |
 | `scripts/install-relay-windows.ps1` | Windows install through Docker Desktop (no admin) |
 | `scripts/deploy-host.sh` | Install/update a relay on a regular Linux server over SSH (systemd --user) |
-| `scripts/deploy-relay2.sh` | Install/update a relay on shared hosting (shell supervisor + nginx) |
 | `scripts/host_probe.py` | Check a live relay with the same handshake the app uses |
-| `scripts/soty-ws-nginx-location.conf` | nginx location for the relay WebSocket, `/soty-status` and `/soty-directory` |
 
 The app and relay source is not here: it lives in [`soty-app`](https://github.com/slavabars/soty-app) and [`soty-relay`](https://github.com/slavabars/soty-relay). Ready-made builds (Android APK/AAB, Linux desktop, the `dtm_host` binary) are published only in [Releases](https://github.com/slavabars/soty/releases). This repository intentionally contains only the project description and the relay-host deployment tooling.
 
@@ -51,7 +49,7 @@ The app and relay source is not here: it lives in [`soty-app`](https://github.co
 - Linux x86_64 is the primary target (root or a regular user).
 - macOS (Intel/Apple Silicon) and Windows run through Docker only: the published `dtm_host.bin` is built for Linux x86_64. The installers build a small `debian:bookworm-slim` container with `libsqlite3` and run the relay inside it.
 - `libsqlite3` on Linux (Alma/RHEL: `dnf install -y sqlite-libs`; Debian/Ubuntu: `apt-get install -y libsqlite3-0`). The Linux installer installs the dependency itself when run as root.
-- A system `systemctl --user` (for relay #1) **or** nginx + cron (for shared hosting, relay #2). Without systemd the Linux installer falls back to a shell supervisor plus `@reboot` in crontab.
+- A system `systemctl --user` or root mode with systemd. Without systemd the Linux installer falls back to a shell supervisor plus `@reboot` in crontab.
 - An open port (usually 3100) or a TLS proxy in nginx on 80/443.
 - The `dtm_host` binary from Releases. It is called `dtm_host.bin` in a release; do not rename it — the installers do that themselves.
 
@@ -163,27 +161,13 @@ soty://host?addr=ws%3A%2F%2F77.246.145.113%3A3100%2Fws&pk=<ed25519-hex>
 
 You can bake it into the app or import it under "Relay hosts" in Settings. The `ed25519` key in the invite is mandatory: without it the client does not pin the relay.
 
-## Relay #2 — shared hosting behind nginx (TLS, no systemd)
+## nginx in front of your own relay (TLS, no systemd)
 
-On hosting without root or systemctl the relay listens only on `127.0.0.1:3100` and faces the world through nginx as `wss://`. A shell supervisor keeps the process alive (`supervise.sh` plus an `@reboot` crontab entry). `deploy-relay2.sh` sets all of this up, restarts and verifies it.
+If the server has no systemd or the relay listens only on `127.0.0.1:3100`, nginx publishes it as `wss://`. The Linux installer can set up a shell supervisor, and the nginx configuration for your own domain is added by hand.
 
-```bash
-./scripts/deploy-relay2.sh --check   # verify only, no upload
-./scripts/deploy-relay2.sh           # update, restart, verify
-```
+### nginx for your own relay
 
-Defaults (baked into the script): SSH alias `soty-relay2`, directory `~/dtm/`, public address `wss://price.dcns.ru/soty-ws`, a seed pointing at relay #1 and the expected Ed25519 key. Override the binary or the key:
-
-```bash
-./scripts/deploy-relay2.sh --app build-artifacts/dtm_host.app
-./scripts/deploy-relay2.sh --expect-ed <hex>
-```
-
-The script fails with `IDENTITY CHANGED` when the Ed25519 key in `host.log` does not match the expected one: that means pinned clients will drop the relay, so the update must stop. `host.db` is never touched.
-
-### nginx for relay #2
-
-The ready config is `scripts/soty-ws-nginx-location.conf`. Put it in `/etc/nginx/vhosts-resources/price.dcns.ru/soty-ws.conf` (the include is already present in both provider `server{}` blocks) and run `nginx -t && nginx -s reload`.
+Example locations for the WebSocket, `/soty-status` and `/soty-directory`:
 
 ```nginx
 location = /soty-ws {
@@ -268,7 +252,7 @@ Why it is done this way:
 
 ## Relay federation
 
-Relay #2 already starts with `--seed` pointing at relay #1. The primary node learns the second address from the `NET` greeting and stores it in the `federated_hosts` table. For an arbitrary topology, start hosts like this:
+To federate, start several nodes with `--peer` or `--seed` pointing at each other. A node learns peer addresses from the `NET` greeting and stores them in the `federated_hosts` table. Example for two hosts:
 
 ```bash
 # host 1
@@ -295,13 +279,9 @@ Relay #2 already starts with `--seed` pointing at relay #1. The primary node lea
 python3 scripts/host_probe.py \
   wss://soty.su/soty-ws \
   fad55cc762eda3f6cbc9c6522030ce8ec29e87143c9c78f452038d24143a4e82
-
-python3 scripts/host_probe.py \
-  wss://price.dcns.ru/soty-ws \
-  dba88ecc7cd8053f76ddbe9c29d0bf63bb24e6234ebcaf9c074dcb0a1ce4b014
 ```
 
-The expected result is a `WELCOME` carrying the same key. For relay #2, `./scripts/deploy-relay2.sh --check` does the same.
+The expected result is a `WELCOME` carrying the same key.
 
 ## Updating relays
 
@@ -320,10 +300,9 @@ powershell -ExecutionPolicy Bypass -File .\install-relay-windows.ps1 -Announce w
 
 ```bash
 ./scripts/deploy-host.sh --user dtm --host 77.246.145.113 --announce wss://soty.su/soty-ws --invite-json
-./scripts/deploy-relay2.sh
 ```
 
-3. Update **both** nodes, otherwise they drift apart on the protocol version, and verify each one with `host_probe.py` / `--check`.
+3. Update every node that participates in federation, otherwise they drift apart on the protocol version, and verify each one with `host_probe.py`.
 
 ## Router relay (OpenWrt)
 
@@ -365,5 +344,5 @@ The installer detects the platform, verifies SHA-256 before writing anything, in
 - Do not delete `host.db`: it holds the Ed25519 key and history. Losing the database means `IDENTITY CHANGED` and invalid pins on every client.
 - A relay stores only encrypted envelopes in a bounded window plus the tracker table; keys and plaintext are out of reach.
 - TLS is mandatory for a public relay outside a local network. Use `wss://` and pin the Ed25519 key in the invite link.
-- Relay #1 logs: `journalctl --user -u soty-host`; relay #2: `~/dtm/host.log` and `~/dtm/status.sh`.
-- Restart relay #1 with `systemctl --user restart soty-host`; relay #2 with `~/dtm/start.sh` (or `stop.sh`).
+- Public relay logs: `journalctl --user -u soty-host`.
+- Restart the public relay with `systemctl --user restart soty-host`.

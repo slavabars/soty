@@ -6,7 +6,7 @@ answers with is the expected one — the same check the app performs when it
 pins a host, so a green run here means a device will accept the invite.
 
     scripts/host_probe.py wss://soty.su/soty-ws fad55cc7…4e82
-    scripts/host_probe.py wss://price.dcns.ru/soty-ws dba88ecc…b014
+    scripts/host_probe.py wss://relay.example.com/soty-ws <ed25519-hex>
 
 Exit code 0 only when the identity matches. Works for ws:// and wss:// (the
 TLS cert is verified against the system CA, like on a real device).
