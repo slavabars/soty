@@ -306,25 +306,56 @@ powershell -ExecutionPolicy Bypass -File .\install-relay-windows.ps1 -Announce w
 
 ## Роутер-релей (OpenWrt)
 
-В каждом релизе есть `dtm_relay-X.Y.Z+N-ipk.tar.gz` — пакеты для роутеров на OpenWrt 24.10+ (musl): `aarch64_cortex-a53`, `arm_cortex-a7_neon-vfpv4`, `mips_24kc`, `mipsel_24kc`, `x86_64`. Внутри пять `.ipk`, `SHA256SUMS` и `README.txt`. Это LAN-релей и трекер, а не замена серверному `dtm_host`: он обслуживает свою сеть, по умолчанию не открывает исходящих соединений и публикует тот же протокол.
+В каждом релизе есть `dtm_relay-X.Y.Z+N-ipk.tar.gz` — набор для роутеров на OpenWrt 24.10+ (musl): пять `.ipk` релея и пять `.ipk` шлюза `dtm_lora_gw` для архитектур `aarch64_cortex-a53`, `arm_cortex-a7_neon-vfpv4`, `mips_24kc`, `mipsel_24kc`, `x86_64`, две noarch-панели LuCI (`luci-app-dtm-relay`, `luci-app-dtm-lora`), `SHA256SUMS` и `README.txt`. Это LAN-релей и трекер, а не замена серверному `dtm_host`: он обслуживает свою сеть, по умолчанию не открывает исходящих соединений и публикует тот же протокол. Отдельные `.ipk` в релиз не прикладываются.
 
-**Сначала сделайте бекап роутера.** `sysupgrade -b` и копия overlay; установка без проверенного бекапа недопустима. Ключ `/etc/dtm-relay/identity` нельзя удалять — клиенты пиннят его.
+**Сначала сделайте и проверьте бекап.** Установка на рабочий роутер без скачанной и сверенной копии бекапа недопустима.
+
+```sh
+sysupgrade -b /tmp/soty-backup.tar.gz
+tar -czf /tmp/soty-overlay-backup.tar.gz -C / overlay/upper
+scp root@192.168.1.1:/tmp/soty-backup.tar.gz /tmp/soty-overlay-backup.tar.gz .
+sha256sum /tmp/soty-backup.tar.gz /tmp/soty-overlay-backup.tar.gz
+```
+
+Установка из bundle под архитектуру роутера (или `sh install-router.sh` для подписанного feed; флаг `--lora` добавляет шлюз и панель):
 
 ```sh
 tar -xzf dtm_relay-X.Y.Z+N-ipk.tar.gz
 sha256sum -c SHA256SUMS
 opkg install dtm_relay_X.Y.Z+N-1_aarch64_cortex-a53.ipk
 opkg install luci-app-dtm-relay_X.Y.Z+N-1_all.ipk
+# радио на USB-узле Meshtastic (опционально):
+opkg install dtm_lora_gw_X.Y.Z+N-1_aarch64_cortex-a53.ipk
+opkg install luci-app-dtm-lora_X.Y.Z+N-1_all.ipk
+```
 
+Для OpenWrt 25.12 те же пакеты публикуются в apk-feed (`https://repo.soty.su/apk/25.12/<arch>/packages.adb`), версии там `X.Y.Z-rN`; установщик `install-router.sh --lora` сам выбирает opkg или apk. Настройки UCI и запуск:
+
+```sh
 uci set dtm_relay.relay.enabled='1'
 uci set dtm_relay.relay.port='3100'
+uci set dtm_relay.relay.identity='/etc/dtm-relay/identity'
+uci set dtm_relay.relay.retention_days='30'
+uci set dtm_relay.relay.storage='memory'
 uci commit dtm_relay
 /etc/init.d/dtm_relay enable
 /etc/init.d/dtm_relay start
 logread | grep 'soty://host'
 ```
 
-Панель LuCI находится в **Services → Soty relay**: состояние службы, метрики, `Start`/`Stop`/`Restart` и настройки запуска. Приглашение `soty://host?...` из лога откройте на устройстве или отправьте контакту. Порт рассчитан на LAN; не пробрасывайте `ws://` в интернет без `wss://` (nginx). Федерация включается опцией `federation` и seed-адресами, по умолчанию выключена. Роутер за NAT работает как upstream-bridge: подписывает seed на X-ключи устройств LAN и публикует их сообщения наверх, поэтому публичный адрес роутера не нужен. Федерация только исходящая: входящий клиент не получает федеративных прав, даже зная публичный ключ seed, а seed видит только конверты для подписанных LAN-ключей. Инструкция по сборке и UCI: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
+Опции UCI: `enabled`, `port` (3100), `announce` (пусто — адрес `br-lan`), `identity` (`/etc/dtm-relay/identity`), `retention_days` (30), `max_connections` (128, максимум 512), `storage` (`memory` или `disk`), `path` (`/tmp/dtm-relay`), `federation` (`0` по умолчанию) и `seeds`. Очередь по умолчанию живёт в RAM и не изнашивает флеш; `storage=disk` включает журнал на USB.
+
+Ключ `/etc/dtm-relay/identity` (права `0600`, каталог `0700`) — личность релея, клиенты пиннят Ed25519-ключ. Его нельзя удалять и нельзя генерировать новый поверх старого: потеря ключа означает `IDENTITY CHANGED` у всех, кто добавил релей, а повреждённый файл — ошибка запуска. Сохраните зашифрованную резервную копию ключа отдельно от роутера и при переустановке или откате возвращайте тот же файл.
+
+Панель LuCI находится в **Services → Soty relay**: состояние службы, метрики, `Start`/`Stop`/`Restart` и настройки запуска. Приглашение `soty://host?...` из лога откройте на устройстве или отправьте контакту. Порт рассчитан на LAN; не пробрасывайте `ws://` в интернет без `wss://` (nginx). Шлюз радио слушает `4403` только в LAN: API Meshtastic не аутентифицирован и позволяет менять настройки узла. Федерация включается опцией `federation` и seed-адресами, по умолчанию выключена. Роутер за NAT работает как upstream-bridge: подписывает seed на X-ключи устройств LAN и публикует их сообщения наверх, поэтому публичный адрес роутера не нужен. Федерация только исходящая: входящий клиент не получает федеративных прав, даже зная публичный ключ seed, а seed видит только конверты для подписанных LAN-ключей. Инструкция по сборке, UCI и шлюзу: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
+
+## Радио LoRa (Heltec / Meshtastic)
+
+Soty умеет отправлять текст по LoRa через Meshtastic-совместимый узел (например, Heltec V4) — по USB, BLE, Wi-Fi или через шлюз `dtm_lora_gw` на роутере OpenWrt. Узел видит только непрозрачные кадры `PRIVATE_APP`, а конверт по-прежнему подписан и зашифрован. Нужны совместимый узел и одинаковые регион и пресет (проверено на EU_868, MediumFast). Радио включается в настройках приложения в режиме `fallback` (когда IP-каналы не приняли конверт) или `always`.
+
+По радио передаётся **только текст**: фото, голосовые сообщения, видео и файлы через LoRa не уходят и ждут сети или прямого канала. Ограничение текста — 512 байт на сообщение, конверт режется на фрагменты с паузой между кадрами и собирается на приёмнике с ограничением числа фрагментов и памяти. Шлюз `dtm_lora_gw` не хранит конверты и не является релеем; его порт `4403` нельзя открывать в интернет.
+
+Аппаратная проверка T-121 (2026-12-22): два реальных Heltec V4 (локальный USB-шлюз `dtm_lora_gw` и USB-шлюз на роутере OpenWrt, EU_868, MediumFast) обменялись текстом в обе стороны в сценарии «только радио» и «радио плюс релей-роутер»; в базе получателя сохранены входящие конверты с `source=lora` и `hops=3`, чек доставки вернулся по радио.
 
 ## Тот же релей на обычном Linux
 

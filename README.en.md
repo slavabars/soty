@@ -306,25 +306,56 @@ powershell -ExecutionPolicy Bypass -File .\install-relay-windows.ps1 -Announce w
 
 ## Router relay (OpenWrt)
 
-Every release carries `dtm_relay-X.Y.Z+N-ipk.tar.gz` — packages for OpenWrt 24.10+ routers (musl): `aarch64_cortex-a53`, `arm_cortex-a7_neon-vfpv4`, `mips_24kc`, `mipsel_24kc`, `x86_64`. The archive holds five `.ipk` files, `SHA256SUMS` and `README.txt`. It is a LAN relay and tracker, not a replacement for the server-side `dtm_host`: it serves its own network, opens no outbound connections by default and speaks the same protocol.
+Every release carries `dtm_relay-X.Y.Z+N-ipk.tar.gz` — a bundle for OpenWrt 24.10+ routers (musl): five relay `.ipk` files and five `dtm_lora_gw` gateway `.ipk` files for `aarch64_cortex-a53`, `arm_cortex-a7_neon-vfpv4`, `mips_24kc`, `mipsel_24kc`, `x86_64`, two noarch LuCI panels (`luci-app-dtm-relay`, `luci-app-dtm-lora`), `SHA256SUMS` and `README.txt`. It is a LAN relay and tracker, not a replacement for the server-side `dtm_host`: it serves its own network, opens no outbound connections by default and speaks the same protocol. Individual `.ipk` files are not attached to a release.
 
-**Back up the router first.** `sysupgrade -b` plus an overlay copy; installing without a verified backup is not acceptable. Never delete `/etc/dtm-relay/identity`: clients pin it.
+**Back up and verify first.** Installing on a working router without a downloaded copy of the backup is not acceptable.
+
+```sh
+sysupgrade -b /tmp/soty-backup.tar.gz
+tar -czf /tmp/soty-overlay-backup.tar.gz -C / overlay/upper
+scp root@192.168.1.1:/tmp/soty-backup.tar.gz /tmp/soty-overlay-backup.tar.gz .
+sha256sum /tmp/soty-backup.tar.gz /tmp/soty-overlay-backup.tar.gz
+```
+
+Install from the bundle for the router architecture (or use `sh install-router.sh` for the signed feed; `--lora` adds the gateway and panel):
 
 ```sh
 tar -xzf dtm_relay-X.Y.Z+N-ipk.tar.gz
 sha256sum -c SHA256SUMS
 opkg install dtm_relay_X.Y.Z+N-1_aarch64_cortex-a53.ipk
 opkg install luci-app-dtm-relay_X.Y.Z+N-1_all.ipk
+# optional radio gateway for a USB-attached Meshtastic node:
+opkg install dtm_lora_gw_X.Y.Z+N-1_aarch64_cortex-a53.ipk
+opkg install luci-app-dtm-lora_X.Y.Z+N-1_all.ipk
+```
 
+On OpenWrt 25.12 the same packages live in the apk feed (`https://repo.soty.su/apk/25.12/<arch>/packages.adb`) with `X.Y.Z-rN` versions; `install-router.sh --lora` picks opkg or apk automatically. UCI settings and service start:
+
+```sh
 uci set dtm_relay.relay.enabled='1'
 uci set dtm_relay.relay.port='3100'
+uci set dtm_relay.relay.identity='/etc/dtm-relay/identity'
+uci set dtm_relay.relay.retention_days='30'
+uci set dtm_relay.relay.storage='memory'
 uci commit dtm_relay
 /etc/init.d/dtm_relay enable
 /etc/init.d/dtm_relay start
 logread | grep 'soty://host'
 ```
 
-The LuCI panel lives under **Services → Soty relay**: service state, metrics, `Start`/`Stop`/`Restart` and launch settings. Open the `soty://host?...` invite from the log on a device or send it to a contact. The port is meant for the LAN; do not forward `ws://` to the internet without `wss://` (nginx). Federation is opt-in via the `federation` option and seed URLs, off by default. A router behind NAT acts as an upstream bridge: it subscribes the seed to its LAN X25519 keys and publishes LAN messages upstream, so the router needs no public address. Federation is outbound only: an inbound client never gets a federated role, even if it knows the seed's public key, and the seed sees only envelopes for the subscribed LAN keys. Build and UCI reference: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
+UCI options: `enabled`, `port` (3100), `announce` (empty means the `br-lan` address), `identity` (`/etc/dtm-relay/identity`), `retention_days` (30), `max_connections` (128, maximum 512), `storage` (`memory` or `disk`), `path` (`/tmp/dtm-relay`), `federation` (`0` by default) and `seeds`. The queue lives in RAM by default and does not wear the flash; `storage=disk` enables a journal on USB.
+
+`/etc/dtm-relay/identity` (mode `0600`, directory `0700`) is the relay identity; clients pin its Ed25519 key. Never delete it and never generate a new one over it: losing the key causes `IDENTITY CHANGED` for everyone who added the relay, and a corrupt file is a startup error. Keep an encrypted copy of the key off the router and restore that same file on reinstall or rollback.
+
+The LuCI panel lives under **Services → Soty relay**: service state, metrics, `Start`/`Stop`/`Restart` and launch settings. Open the `soty://host?...` invite from the log on a device or send it to a contact. The port is meant for the LAN; do not forward `ws://` to the internet without `wss://` (nginx). The radio gateway listens on `4403` in the LAN only: the Meshtastic API is unauthenticated and can change node settings. Federation is opt-in via the `federation` option and seed URLs, off by default. A router behind NAT acts as an upstream bridge: it subscribes the seed to its LAN X25519 keys and publishes LAN messages upstream, so the router needs no public address. Federation is outbound only: an inbound client never gets a federated role, even if it knows the seed's public key, and the seed sees only envelopes for the subscribed LAN keys. Build, UCI and gateway reference: [`soty-relay/relay-owrt`](https://github.com/slavabars/soty-relay/tree/main/relay-owrt).
+
+## LoRa radio (Heltec / Meshtastic)
+
+Soty sends text over LoRa through a Meshtastic-compatible node (for example, Heltec V4) — over USB, BLE, Wi-Fi or the `dtm_lora_gw` gateway on an OpenWrt router. The node sees only opaque `PRIVATE_APP` frames, while the envelope stays signed and encrypted. A compatible node and matching region and preset are required (verified on EU_868, MediumFast). Radio is enabled in the app settings in `fallback` mode (only when no IP transport accepted the envelope) or `always`.
+
+Radio carries **text only**: photos, voice notes, video and files never go over LoRa and wait for a network or direct channel. Text is capped at 512 bytes per message; the envelope is split into fragments with a pause between frames and reassembled on the receiver with fragment-count and memory caps. The `dtm_lora_gw` gateway stores no envelopes and is not a relay; never expose its port `4403` to the internet.
+
+Hardware validation T-121 (2026-12-22): two real Heltec V4 nodes (a local USB `dtm_lora_gw` and the OpenWrt router USB gateway, EU_868, MediumFast) exchanged text in both directions in the “radio only” and “radio plus router relay” scenarios; the recipient database stored incoming envelopes with `source=lora` and `hops=3`, and the delivery receipt came back over radio.
 
 ## The same relay on generic Linux
 
