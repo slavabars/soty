@@ -355,7 +355,7 @@ Soty sends text over LoRa through a Meshtastic-compatible node (for example, Hel
 
 Radio carries **text only**: photos, voice notes, video and files never go over LoRa and wait for a network or direct channel. Text is capped at 512 bytes per message; the envelope is split into fragments with a pause between frames and reassembled on the receiver with fragment-count and memory caps. The `dtm_lora_gw` gateway stores no envelopes and is not a relay; never expose its port `4403` to the internet.
 
-Hardware validation T-121 (2026-12-22): two real Heltec V4 nodes (a local USB `dtm_lora_gw` and the OpenWrt router USB gateway, EU_868, MediumFast) exchanged text in both directions in the “radio only” and “radio plus router relay” scenarios; the recipient database stored incoming envelopes with `source=lora` and `hops=3`, and the delivery receipt came back over radio.
+Hardware validation T-121 (2026-12-22): two real Heltec V4 nodes (a local USB `dtm_lora_gw` and the OpenWrt router USB gateway, EU_868, MediumFast) exchanged text in both directions. In the “radio only” scenario, incoming envelopes were stored with `source=lora` and `hops=3`, and the delivery receipt came back over radio (status `delivered`, channel `lora`). In the “radio plus router relay” scenario (`ws://192.168.1.1:3100/ws` plus `always` LoRa), delivery arrived with `source=host`, the status merged `lora,host`, relay and both gateway counters grew, radio still transmitted copies, and the texts decrypted on both devices.
 
 ## The same relay on generic Linux
 
